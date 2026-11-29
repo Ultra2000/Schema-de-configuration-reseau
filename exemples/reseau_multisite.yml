@@ -1,0 +1,88 @@
+# Réseau de test multi-sites
+#
+#   Siège (192.168.10.0/24) : pc-a1, pc-a2, srv-a1 sur le switch sw-a, routeur r-siege
+#   Agence (172.16.0.0/22 découpé en deux sous-réseaux) :
+#       172.16.1.0/24 : pc-b1, routeur r-agence (eth1)
+#       172.16.2.0/24 : pc-b2, routeur r-agence (eth2)
+#   Cœur : r-coeur relie les deux sites par deux liens /30
+#       10.0.0.0/30 : r-siege  <-> r-coeur
+#       10.0.0.4/30 : r-coeur  <-> r-agence
+
+provider: clab
+defaults.device: linux
+
+# Attribut personnalisé : netlab ne distingue pas un serveur d'un PC (role: host).
+# "equipement: serveur" permet d'afficher l'icône serveur sur le schéma.
+defaults.attributes.node.equipement: str
+
+nodes:
+  # --- Siège ---
+  pc-a1:
+    role: host
+    module: [ routing ]
+    routing.static: [ { ipv4: 0.0.0.0/0, nexthop.ipv4: 192.168.10.1 } ]
+  pc-a2:
+    role: host
+    module: [ routing ]
+    routing.static: [ { ipv4: 0.0.0.0/0, nexthop.ipv4: 192.168.10.1 } ]
+  srv-a1:
+    role: host
+    equipement: serveur
+    module: [ routing ]
+    routing.static: [ { ipv4: 0.0.0.0/0, nexthop.ipv4: 192.168.10.1 } ]
+  sw-a:
+    role: bridge
+  r-siege:
+    device: frr
+    loopback: False
+    module: [ routing ]
+    routing.static:
+    - { ipv4: 172.16.0.0/22, nexthop.ipv4: 10.0.0.2 }      # toute l'agence via le cœur
+
+  # --- Cœur ---
+  r-coeur:
+    device: frr
+    loopback: False
+    module: [ routing ]
+    routing.static:
+    - { ipv4: 192.168.10.0/24, nexthop.ipv4: 10.0.0.1 }    # siège
+    - { ipv4: 172.16.0.0/22, nexthop.ipv4: 10.0.0.6 }      # agence
+
+  # --- Agence ---
+  r-agence:
+    device: frr
+    loopback: False
+    module: [ routing ]
+    routing.static:
+    - { ipv4: 192.168.10.0/24, nexthop.ipv4: 10.0.0.5 }    # siège via le cœur
+  pc-b1:
+    role: host
+    module: [ routing ]
+    routing.static: [ { ipv4: 0.0.0.0/0, nexthop.ipv4: 172.16.1.1 } ]
+  pc-b2:
+    role: host
+    module: [ routing ]
+    routing.static: [ { ipv4: 0.0.0.0/0, nexthop.ipv4: 172.16.2.1 } ]
+
+links:
+# Siège : chaque équipement est câblé sur le switch
+- sw-a: { ifname: eth1 }
+  pc-a1: { ifname: eth0, ipv4: 192.168.10.11/24 }
+- sw-a: { ifname: eth2 }
+  pc-a2: { ifname: eth0, ipv4: 192.168.10.12/24 }
+- sw-a: { ifname: eth3 }
+  srv-a1: { ifname: eth0, ipv4: 192.168.10.20/24 }
+- sw-a: { ifname: eth4 }
+  r-siege: { ifname: eth0, ipv4: 192.168.10.1/24 }
+
+# Liaisons entre routeurs (/30 : 2 adresses utilisables)
+- r-siege: { ifname: eth1, ipv4: 10.0.0.1/30 }
+  r-coeur: { ifname: eth0, ipv4: 10.0.0.2/30 }
+- r-coeur: { ifname: eth1, ipv4: 10.0.0.5/30 }
+  r-agence: { ifname: eth0, ipv4: 10.0.0.6/30 }
+
+# Agence : deux sous-réseaux de 172.16.0.0/22
+- r-agence: { ifname: eth1, ipv4: 172.16.1.1/24 }
+  pc-b1: { ifname: eth0, ipv4: 172.16.1.10/24 }
+- r-agence: { ifname: eth2, ipv4: 172.16.2.1/24 }
+  pc-b2: { ifname: eth0, ipv4: 172.16.2.10/24 }

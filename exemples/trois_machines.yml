@@ -1,0 +1,45 @@
+# Topologie d'exemple du MVP : deux PC dans deux réseaux différents, reliés par un routeur.
+#
+#   pc1 (192.168.1.10) ── 192.168.1.0/24 ── router1 ── 10.0.0.0/24 ── pc2 (10.0.0.20)
+#
+# Vérification : netlab create -o yaml:nodes=build/nodes.yml exemples/trois_machines.yml
+
+# Paramètres netlab obligatoires, même si aucun labo n'est lancé.
+provider: clab
+defaults.device: linux
+
+nodes:
+  pc1:
+    role: host                  # machine finale, pas un routeur
+    module: [ routing ]         # nécessaire pour déclarer une route statique
+    routing.static:
+    - ipv4: 0.0.0.0/0           # route par défaut ...
+      nexthop.ipv4: 192.168.1.1 # ... vers l'interface eth0 du routeur
+
+  pc2:
+    role: host
+    module: [ routing ]
+    routing.static:
+    - ipv4: 0.0.0.0/0
+      nexthop.ipv4: 10.0.0.1    # interface eth1 du routeur
+
+  router1:
+    device: frr                 # routeur logiciel FRRouting
+    loopback: False             # sinon netlab ajoute une adresse de loopback automatiquement
+
+# Un lien = deux interfaces branchées ensemble.
+# ifname fixe le nom de l'interface, sinon netlab choisit eth1, eth2...
+links:
+- pc1:
+    ifname: eth0
+    ipv4: 192.168.1.10/24
+  router1:
+    ifname: eth0
+    ipv4: 192.168.1.1/24
+
+- pc2:
+    ifname: eth0
+    ipv4: 10.0.0.20/24
+  router1:
+    ifname: eth1
+    ipv4: 10.0.0.1/24
