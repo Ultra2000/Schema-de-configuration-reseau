@@ -365,6 +365,17 @@ def verifier_reseau(reseau):
                         )
 
     # 4. Vérification des tables de routage (routes de retour)
+
+    # Réseaux où se trouve au moins une machine qui n'est pas un routeur
+    # (PC, serveur). Les autres sont des liens de transit entre routeurs.
+    reseaux_avec_machines = {
+        infos["reseau"]
+        for nom_machine, machine in machines.items()
+        if isinstance(machine, dict) and machine.get("type") != "router"
+        for infos in interfaces.get(nom_machine, {}).values()
+        if infos["reseau"] is not None
+    }
+
     for nom_machine, machine in machines.items():
 
         if not isinstance(machine, dict) or machine.get("type") == "bridge":
@@ -389,9 +400,11 @@ def verifier_reseau(reseau):
                 for route in routes_par_machine[nom_machine]
             )
 
-            # Pas de route : erreur pour un routeur, avertissement sinon
+            # Pas de route : erreur pour un routeur vers un réseau qui contient
+            # des machines, avertissement sinon (lien de transit, PC, serveur)
             if not route_trouvee:
-                if machine.get("type") == "router":
+                if (machine.get("type") == "router"
+                        and reseau in reseaux_avec_machines):
                     erreurs.append(
                         f"{nom_machine} : aucune route vers "
                         f"le réseau {reseau} (réseau distant "

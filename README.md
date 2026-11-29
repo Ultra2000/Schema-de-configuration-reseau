@@ -8,9 +8,8 @@
 - Rayan BOUDJEMAI
 - Amsétou DIARRA
 
-Le programme génère automatiquement le schéma d'un réseau à partir d'un fichier qui décrit ses machines, leurs interfaces, leurs adresses IP et leurs routes. Le réseau est décrit au format de l'outil netlab ; le programme vérifie la configuration, calcule les sous-réseaux et produit une image (PNG, SVG ou PDF) où figurent les équipements, les adresses et les tables de routage des routeurs.
+Le programme génère automatiquement le schéma d'un réseau à partir d'un fichier qui décrit ses machines, leurs interfaces, leurs adresses IP et leurs routes. Le réseau est décrit au format de l'outil netlab ; le programme vérifie la configuration, calcule les sous-réseaux et produit une image PNG où figurent les équipements, les adresses et les tables de routage des routeurs.
 
-![Exemple de schéma](https://github.com/Ultra2000/Schema-de-configuration-reseau/tree/main/exemples)
 
 ---
 
@@ -23,6 +22,9 @@ Prérequis :
   - Linux : `sudo apt install graphviz`
   - Windows : installeur sur graphviz.org, en cochant l'ajout au PATH
   - vérification : `dot -V`
+- bash, pour lancer le script `generer_schema.sh` :
+  - Linux : déjà installé
+  - Windows : Git Bash, installé avec Git pour Windows (git-scm.com) ; bash se trouve alors dans `C:\Program Files\Git\bin\bash.exe`
 
 Installation des dépendances Python :
 
@@ -34,22 +36,34 @@ pip install -r requirements.txt
 
 ## Utilisation
 
-Le réseau à dessiner est décrit dans `network_config.yml`. Pour générer le schéma :
+Le réseau à dessiner est décrit dans `network_config.yml`. Le schéma est généré par le script `generer_schema.sh`, qui prend en argument le fichier YAML à dessiner.
 
-```bash
-python generer_schema.py
+L'environnement virtuel doit être activé **avant** de lancer le script : `netlab` n'est installé que dans `.venv`, et sans activation le script s'arrête sur `netlab: command not found`.
+
+Sous Windows (PowerShell), depuis la racine du projet :
+
+```powershell
+.venv\Scripts\Activate.ps1
+& "C:\Program Files\Git\bin\bash.exe" generer_schema.sh network_config.yml
 ```
 
-L'image est écrite dans `build/schema.png`. Options :
+Il faut appeler bash par son chemin complet : `bash` n'est en général pas dans le PATH de PowerShell, et taper `.\generer_schema.sh` ouvre le script dans une fenêtre Git Bash séparée qui se ferme aussitôt, sans rien produire.
+
+Sous Linux :
 
 ```bash
-python generer_schema.py exemples/reseau_pme.yml -o build/pme.svg --nom "Réseau PME"
-python generer_schema.py --sans-verification
+source .venv/bin/activate
+chmod +x generer_schema.sh      # une seule fois
+./generer_schema.sh network_config.yml
 ```
 
-- `-o` : image à produire (`.png`, `.svg` ou `.pdf`) ;
-- `--nom` : titre du schéma ;
-- `--sans-verification` : ne pas lancer l'étape de vérification.
+L'image est écrite dans `build/schema.png`. Le titre du schéma est le nom du fichier YAML, sans l'extension. Pour dessiner un autre réseau, il suffit de passer un autre fichier :
+
+```bash
+./generer_schema.sh exemples/reseau_pme.yml
+```
+
+Le script s'arrête à la première étape qui échoue, en particulier si `verifier_donnees.py` trouve des erreurs. La dernière ligne affichée est alors un message d'erreur, et non `Schema genere : build/schema.png`.
 
 Trois réseaux d'exemple sont fournis dans `exemples/` : `trois_machines.yml` (deux PC et un routeur), `reseau_multisite.yml` (trois routeurs, un switch, un réseau découpé en sous-réseaux) et `reseau_pme.yml` (deux switchs, deux serveurs, un accès Internet).
 
@@ -75,8 +89,6 @@ Sous Windows, netlab affiche un avertissement `[WARNING] stats` sans conséquenc
 | `sys` | arguments de la ligne de commande et codes de sortie | [documentation](https://docs.python.org/3/library/sys.html) |
 | `html` | échappement des textes placés dans les étiquettes Graphviz | [documentation](https://docs.python.org/3/library/html.html) |
 | `pathlib` | chemins des fichiers et des icônes, compatibles Windows et Linux | [documentation](https://docs.python.org/3/library/pathlib.html) |
-| `argparse` | options de `generer_schema.py` | [documentation](https://docs.python.org/3/library/argparse.html) |
-| `subprocess`, `shutil` | lancement des étapes de la chaîne et recherche des commandes `netlab` et `dot` | [subprocess](https://docs.python.org/3/library/subprocess.html), [shutil](https://docs.python.org/3/library/shutil.html) |
 
 ### Bibliothèques tierces (`requirements.txt`)
 
@@ -91,6 +103,7 @@ Sous Windows, netlab affiche un avertissement `[WARNING] stats` sans conséquenc
 |---|---|---|
 | `netlab create` | transforme la topologie YAML en une description complète de chaque machine | [documentation](https://netlab.tools/netlab/create) |
 | `dot` (Graphviz) | transforme le fichier DOT en image ; testé avec la version 16.1.1 | [documentation](https://graphviz.org/documentation/) |
+| bash (Git Bash sous Windows) | exécute `generer_schema.sh`, qui enchaîne les étapes | [documentation](https://www.gnu.org/software/bash/manual/) |
 
 ### Briques envisagées au rendu 1 et abandonnées
 
@@ -114,11 +127,11 @@ Nous avons aussi étudié deux alternatives à netlab : **NetJSON** ([documentat
 |---|---|---|
 | 2 | Format du fichier de configuration | format netlab (YAML) au lieu de notre propre format JSON, suite au retour sur le rendu 1 ; les adresses s'écrivent en notation CIDR (`/24`) |
 | 3 | Chargement du fichier | `netlab create` puis `extraire_donnees.py` |
-| 4 | Validation des données | netlab (adresses invalides, broadcast, IP en double sur un lien, machine inconnue) puis `verifier_donnees.py` (IP en double sur deux liens, extrémités d'un lien dans deux sous-réseaux, passerelle injoignable, interface de sortie inexistante, réseau sans route) |
+| 4 | Validation des données | netlab (adresses invalides, broadcast, IP en double sur un lien, machine inconnue) puis `verifier_donnees.py` (IP en double sur deux liens, extrémités d'un lien dans deux sous-réseaux, passerelle injoignable, interface de sortie inexistante, routeur sans route vers un réseau qui contient des machines) |
 | 5 | Analyse de topologie | `construire_topologie.py` : sous-réseaux, liens logiques et liens physiques |
 | 6 | Génération du schéma | `generer_dot.py` |
-| 7 | Export de l'image | PNG, SVG et PDF |
-| 8 | Interface en ligne de commande | `generer_schema.py` (au lieu de `main.py` annoncé au rendu 1) |
+| 7 | Export de l'image | PNG (`build/schema.png`) |
+| 8 | Interface en ligne de commande | script bash `generer_schema.sh` (au lieu de `main.py` annoncé au rendu 1) |
 
 ### Annoncées au rendu 1 et réalisées autrement ou en partie
 
@@ -126,7 +139,7 @@ Nous avons aussi étudié deux alternatives à netlab : **NetJSON** ([documentat
 |---|---|---|
 | 1 | Modèle de données (classes) | remplacé par des fichiers JSON au format fixé entre les étapes, et les machines sont déclarées dans le fichier de topologie (`network_config.yml`) ; pas de classes, suite au conseil de privilégier le scripting à la programmation objet |
 | 9 | Détection des conflits d'adresses IP | la détection est faite dans `verifier_donnees.py` ; la coloration en rouge des interfaces en conflit n'a pas été réalisée, car le programme s'arrête avant de dessiner une configuration invalide |
-| 10 | Détection des erreurs de routage | passerelle injoignable, interface de sortie inexistante et réseau sans route sont détectés ; la détection des boucles de routage n'a pas été réalisée, faute de temps |
+| 10 | Détection des erreurs de routage | passerelle injoignable, interface de sortie inexistante et routeur sans route vers un réseau qui contient des machines sont détectés (l'absence de route vers un lien entre routeurs n'est qu'un avertissement) ; la détection des boucles de routage n'a pas été réalisée, faute de temps |
 | 11 | Icônes et couleurs selon le type de machine | icônes PC, serveur, routeur et switch dessinées par nous ; la légende n'a pas été réalisée, faute de temps, les icônes étant explicites |
 | 12 | Organisation du schéma | les machines sont regroupées autour de leur sous-réseau et le schéma suit le chemin réseau de gauche à droite (parcours en largeur) ; le choix du type de disposition en option n'a pas été réalisé, la disposition actuelle convenant à tous nos exemples |
 
@@ -145,7 +158,6 @@ Nous avons aussi étudié deux alternatives à netlab : **NetJSON** ([documentat
 - **Distinction PC / serveur** : netlab ne différencie pas les deux ; un attribut `equipement: serveur` déclaré dans la topologie permet d'afficher l'icône serveur.
 - **Gestion des switchs** : netlab ajoute une interface virtuelle `vlan1` aux switchs et liste comme voisins d'un PC tous les membres de son réseau ; ces informations sont filtrées pour ne pas dessiner de câbles qui n'existent pas.
 - **Liens physiques et liens logiques** : la topologie distingue les câbles déclarés des relations déduites des sous-réseaux.
-- **Choix du format d'image** : PNG, SVG ou PDF selon l'extension demandée.
 - **Tests sur les topologies officielles de netlab** ([ipspace/netlab-examples](https://github.com/ipspace/netlab-examples)) : sur les 83 topologies acceptées par netlab 26.10, 79 produisent un schéma.
 
 ---
@@ -154,7 +166,7 @@ Nous avons aussi étudié deux alternatives à netlab : **NetJSON** ([documentat
 
 ```
 Schema-de-configuration-reseau/
-├── generer_schema.py         point d'entrée : enchaîne toutes les étapes
+├── generer_schema.sh         point d'entrée : enchaîne toutes les étapes
 ├── extraire_donnees.py       étape 1 : sortie de netlab -> reseau.json
 ├── verifier_donnees.py       étape 2 : contrôle de reseau.json
 ├── construire_topologie.py   étape 3 : reseau.json -> topologie.json
@@ -162,7 +174,6 @@ Schema-de-configuration-reseau/
 ├── network_config.yml        réseau à dessiner (format netlab)
 ├── exemples/                 réseaux de test
 ├── icones/                   icônes PNG et leurs sources SVG
-├── docs/                     documents du projet
 ├── build/                    fichiers générés (non versionné)
 ├── requirements.txt
 └── membres.csv
@@ -179,7 +190,7 @@ network_config.yml ─► netlab create ─► build/nodes.yml
    ─► dot                     ─► build/schema.png
 ```
 
-Chaque script peut être lancé seul, ce qui permet de tester une étape ou d'ouvrir un fichier intermédiaire pour comprendre un problème. `generer_schema.py` lance les étapes dans l'ordre et s'arrête à la première qui échoue.
+Chaque script peut être lancé seul, ce qui permet de tester une étape ou d'ouvrir un fichier intermédiaire pour comprendre un problème. `generer_schema.sh` lance les étapes dans l'ordre et s'arrête à la première qui échoue.
 
 | Fichier | Rôle |
 |---|---|
@@ -187,7 +198,7 @@ Chaque script peut être lancé seul, ce qui permet de tester une étape ou d'ou
 | `verifier_donnees.py` | contrôle les adresses, les liens et les routes ; affiche les erreurs avec la machine et l'interface concernées et renvoie le code 1 s'il en trouve |
 | `construire_topologie.py` | calcule le sous-réseau de chaque interface, crée un nœud par machine et par sous-réseau, et les connexions logiques et physiques |
 | `generer_dot.py` | écrit le texte DOT : icônes, sous-réseaux, étiquettes interface et IP, tables de routage, disposition de gauche à droite |
-| `generer_schema.py` | vérifie que `netlab` et `dot` sont disponibles, lance les étapes et s'arrête à la première erreur |
+| `generer_schema.sh` | lance `netlab create`, puis les quatre scripts Python et `dot`, dans l'ordre ; s'arrête à la première étape qui échoue (y compris si `netlab` ou `dot` est introuvable) |
 
 
 ---
@@ -199,7 +210,7 @@ Chaque script peut être lancé seul, ce qui permet de tester une étape ou d'ou
 | Fréjus, Amsétou | Description du réseau et extraction des données | topologie netlab d'exemple, `extraire_donnees.py` |
 | Rayan | Vérification des données | `verifier_donnees.py` |
 | Ludolphe | Analyse de topologie | `construire_topologie.py` |
-| Fréjus, Amsétou | Génération graphique et intégration | Fréjus : `generer_dot.py`, icônes, réseaux d'exemple, intégration et corrections des scripts (gestion des switchs dans `construire_topologie.py`), tests, README ; Amsétou : `generer_schema.py` |
+| Fréjus, Amsétou | Génération graphique et intégration | Fréjus : `generer_dot.py`, icônes, réseaux d'exemple, intégration et corrections des scripts (gestion des switchs dans `construire_topologie.py`), tests, README ; Amsétou : `generer_schema.sh` |
 
 Organisation : une branche par membre, des pull requests vers `develop` pour tester l'ensemble, puis fusion dans `main` pour le rendu.
 
@@ -211,4 +222,4 @@ Organisation : une branche par membre, des pull requests vers `develop` pour tes
 - Les routeurs Juniper ne sont pas pris en charge : netlab nomme leurs interfaces différemment selon qu'il les décrit elles-mêmes (`ge-0/0/0.0`) ou comme voisines (`ge-0/0/0`).
 - Un switch est représenté comme un membre de son sous-réseau, et non au centre de ses machines comme dans le câblage réel.
 - Seules les routes statiques sont affichées ; les routes apprises par OSPF ou BGP ne le sont pas.
-- `verifier_donnees.py` signale à tort les ports de switch, qui n'ont pas d'adresse IP, et considère comme une erreur l'absence de route vers un lien entre deux autres routeurs : pour les réseaux qui contiennent un switch, utiliser `--sans-verification`.
+- `verifier_donnees.py` signale à tort les ports de switch, qui n'ont pas d'adresse IP, et considère comme une erreur l'absence de route vers un lien entre deux autres routeurs . `generer_schema.sh` lance toujours la vérification : si elle bloque à tort un réseau qui contient un switch, lancer les étapes à la main (voir le schéma de la chaîne dans « Structure du code ») en sautant `verifier_donnees.py`.
