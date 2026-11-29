@@ -10,7 +10,7 @@
 
 Le programme génère automatiquement le schéma d'un réseau à partir d'un fichier qui décrit ses machines, leurs interfaces, leurs adresses IP et leurs routes. Le réseau est décrit au format de l'outil netlab ; le programme vérifie la configuration, calcule les sous-réseaux et produit une image (PNG, SVG ou PDF) où figurent les équipements, les adresses et les tables de routage des routeurs.
 
-![Exemple de schéma](dhttps://github.com/Ultra2000/Schema-de-configuration-reseau/tree/main/exemples)
+![Exemple de schéma](https://github.com/Ultra2000/Schema-de-configuration-reseau/tree/main/exemples)
 
 ---
 
