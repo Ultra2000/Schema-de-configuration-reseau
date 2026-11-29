@@ -1,242 +1,214 @@
-# PROJET : Générateur de schémas de configuration réseau
+# Générateur de schémas de configuration réseau
 
-**GROUPE: SWEAT-POTATO**
+**Groupe : SWEAT-POTATO**
 
 **Membres :**
-- _Ludolphe SAGBO_
+- Ludolphe SAGBO
 - Fréjus BOURAIMA
-- _Rayan Boudjemai_
-- _Amsétou DIARRA_
+- Rayan BOUDJEMAI
+- Amsétou DIARRA
 
+Le programme génère automatiquement le schéma d'un réseau à partir d'un fichier qui décrit ses machines, leurs interfaces, leurs adresses IP et leurs routes. Le réseau est décrit au format de l'outil netlab ; le programme vérifie la configuration, calcule les sous-réseaux et produit une image (PNG, SVG ou PDF) où figurent les équipements, les adresses et les tables de routage des routeurs.
 
-Conception du projet
-Le programme génère automatiquement le schéma d'une infrastructure réseau à partir d'un **fichier de configuration** qui décrit toutes ses machines : nom, type, interfaces réseau avec adresses IP et masques, table de routage et liaisons physiques. Il n'y a pas de saisie manuelle : l'utilisateur fournit le fichier, le programme le valide, déduit les liaisons entre machines, puis exporte le schéma sous forme d'image.
- 
-En fonctionnalité supplémentaire, le programme pourra aussi **découvrir le réseau local** sur lequel il est lancé et en produire le schéma sans fichier de configuration.
- 
-Priorités utilisées :
- 
-- **P1** : indispensable pour une application minimale fonctionnelle, c'est-à-dire lire le fichier de configuration et produire l'image du réseau ;
-- **P2** : compléments utiles, réalisées si le temps le permet ;
-- **P3** : fonctionnalités avancées qui permettraient d'avoir une application plus complète.
+![Exemple de schéma](docs/exemple_pme.png)
 
---- 
+---
 
-## Partie 1: noyau minimal et fonctionnalité
+## Installation
 
-1. Permettre de créer un réseau et d'y ajouter des machines. - **P1**
-2. **Format du fichier de configuration** - **P1**
-    * un fichier JSON unique décrit tout le réseau dont on veut le schéma (format détaillé plus bas) ;
-    * types de machines autorisés : PC, serveur, routeur, switch ;
-    * masque accepté sous les deux notations (/24 ou 255.255.255.0) ;
-    * passerelle par défaut d'un hôte décrite comme une route vers 0.0.0.0/0 ;
-    * liaisons physiques facultatives ;
-    * fichier d'exemple fourni dans examples/ ;
-    * dépend de #1
-3. **Chargement du fichier de configuration** - **P1**
-    * lecture du fichier JSON ;
-    * création des machines avec leur nom et leur type ;
-    * création des interfaces, avec conversion du masque en une forme unique ;
-    * création des routes et des liaisons ;
-    * message clair si le fichier est introuvable, mal formé ou s'il manque un champ obligatoire ;
-    * dépend de #1, #2
-4. **Validation des données**
-    * adresse IP et masque syntaxiquement valides ; - **P1**
-    * l'adresse n'est ni l'adresse réseau ni l'adresse de broadcast du sous-réseau ; - **P1**
-    * noms de machines et d'interfaces uniques ; - **P1**
-    * type de machine reconnu ; - **P1**
-    * l'interface de sortie d'une route existe sur la machine ; - **P2**
-    * la passerelle d'une route est joignable directement par l'interface indiquée ; **P2**
-    * les deux extrémités d'une liaison existent ; - **P2**
-    * dépend de #3
-5. **Analyse de topologie** - **P2**
-    * calcul du sous-réseau de chaque interface à partir de son adresse et de son masque ;
-    * regroupement des interfaces appartenant au même sous-réseau (liaisons déduites) ;
-    * prise en compte des liaisons déclarées dans le fichier ;
-    * repérage des routeurs comme points de passage entre sous-réseaux ;
-    * dépend de #4
-6. **Génération du schéma graphique** du réseau - **P1**
-    * un nœud par machine, avec une forme différente selon le type ;
-    * un nœud par sous-réseau (ex. 192.168.1.0/24) ;
-    * une liaison entre chaque machine et son sous-réseau, 
-    * étiquetée avec le nom de l'interface et l'adresse IP ;
-    * disposition automatique des éléments ;
-    * dépend de #5
-7. **Export du schéma** - **P1**
-    * formats PNG et SVG, PDF ;
-    * choix du nom et de l'emplacement du fichier de sortie ;
-    * dépend de #6
-8. **Interface en ligne de commande** : - **P1**
-    * lancement avec un fichier de configuration et un fichier de sortie (python main.py examples/reseau_exemple.json -o schema.svg) ;
-    * enchaînement chargement → validation → analyse → génération → export ;
-    * affichage des erreurs de validation et arrêt si la configuration est invalide ;
-    * dépend de #3, #4, #7
+Prérequis :
 
+- Python 3.10 ou plus récent ;
+- Graphviz, pour la commande `dot` :
+  - Linux : `sudo apt install graphviz`
+  - Windows : installeur sur graphviz.org, en cochant l'ajout au PATH
+  - vérification : `dot -V`
 
-Comme fonctionnalités supplémentaires, on pourra considérer:  - **P2**
-
-9. **Détecter les conflits d'adresses IP** (même adresse sur deux interfaces).
-    * modifier #4 pour ajouter un contrôle sur l'ensemble de la configuration
-    * modifier #6 pour colorer en rouge les interfaces en conflit
-    * dépend de #4
-10. **Détecter les erreurs de routage** : passerelle injoignable, route vers un réseau inexistant, sous-réseau sans route de retour, boucle de routage. 
-    * modifier #4 pour ajouter ces contrôles
-    * modifier #8 pour afficher la liste des anomalies (avertissement / erreur)
-    * dépend de #3, #5
-11. **Personnaliser les couleurs et icônes** selon le type de machine, avec une légende. — **P2**
-    * modifier #6 pour appliquer un style par type de machine
-    * dépend de #6
-12. **Améliorer l'organisation du schéma** : regrouper visuellement les machines par sous-réseau et choisir le type de disposition (hiérarchique ou libre).
-    * modifier #6 pour créer des groupes par sous-réseau
-    * modifier #8 pour ajouter une option de choix de disposition
-    * dépend de #5, #6
-13. **Afficher les détails d'une machine au survol** (interfaces, adresses, routes) dans l'export SVG. — **P2**
-    * modifier #6 pour ajouter une infobulle à chaque machine
-    * modifier #7 pour que cette infobulle soit conservée dans le SVG
-    * dépend de #6, #7
-14. **Générer le schéma du réseau local** sur lequel l'application est lancée. - **P3**
-    * découverte de la machine locale : interfaces, adresses IP, masques et table de routage ;
-    * identification de la passerelle par défaut, représentée comme un routeur ;
-    * découverte des autres machines du sous-réseau :
-        * lecture de la table ARP (machines avec lesquelles la machine locale a déjà communiqué) ;
-        * en option, envoi d'un ping à chaque adresse du sous-réseau pour trouver les machines actives ;
-        * résolution des noms d'hôtes quand c'est possible ;
-    * génération d'un fichier de configuration au format de #2, qui peut être conservé et modifié ;
-    * réutilisation de #3 à #7 pour valider, analyser et dessiner le réseau découvert ;
-    * modifier #8 pour ajouter une option --local (et --scan pour le ping) ;
-    * limites :
-        * les switchs sont invisibles au niveau IP et ne peuvent pas être découverts ;
-        * le type des machines découvertes est deviné (passerelle = routeur, autres = hôte) ;
-        * les tables de routage des autres machines ne sont pas accessibles ;
-        * le scan ne doit être lancé que sur un réseau dont on a l'autorisation ;
-    * dépend de #1, #2, #3, #4, #5, #6, #7, #8
-15. **Interface graphique** : ouvrir un fichier de configuration ou lancer la découverte locale, afficher le schéma et la liste des anomalies. — **P3**
-    * réutilise #3 à #7 sans modification
-    * dépend de #3, #4, #5, #6, #7
-
-
-## Partie 2: Identifier les briques logicielles utilisables 
-
-### Modules Python dans la bibliothèque standard
-Ces modules sont fournis avec Python : aucune installation, compatibles Windows / Linux / macOS, maintenus par l'équipe de Python et documentés sur docs.python.org.
-
-Ces modules sont fournis avec Python : aucune installation, compatibles Windows / Linux / macOS, maintenus par l'équipe de Python et documentés sur docs.python.org.
- 
-1. **ipaddress** : vérifie les adresses IPv4/IPv6, les masques et les sous-réseaux, indique si une adresse appartient à un réseau et liste les adresses d'un sous-réseau. Limite : il ne gère pas le routage ; la règle du préfixe le plus long et la détection de boucles sont à programmer.
-    * #3, #4, #5, #9, #10, #14
-2. **dataclasses** : déclaration concise des classes Machine, Interface, Route, Liaison, Reseau. Limite : aucune vérification des types à l'exécution, la validation reste à écrire.
-    * #1
-3. **json** : lire le fichier de configuration et écrire celui produit par la découverte locale. Simple à utiliser, mais ne valide pas automatiquement la structure des données.
-    * #2, #3, #14
-4. **pathlib** : gérer les chemins des fichiers de configuration et des images. Compatible Windows, Linux et macOS.
-    * #3, #7
-5. **logging** : enregistrer les erreurs et événements du programme. Utile pour le débogage, mais nécessite une configuration adaptée (niveaux, format).
-    * utilisé par toutes les fonctionnalités
-6. **argparse** : créer l'interface en ligne de commande (arguments, options --local, --scan, choix de disposition, aide automatique). Limite : interface uniquement textuelle.
-    * #8, #12, #14
-7. **subprocess** : exécuter les commandes système (ip addr, ip route, ip neigh, ping) et récupérer leur sortie. Limite : les commandes et leur format dépendent du système d'exploitation.
-    * #14
-8. **re** : vérifier le format des noms de machines et d'interfaces, et extraire les adresses et routes des sorties de commandes. Limite : les expressions régulières sont fragiles si le format de sortie change.
-    * #4, #14
-9. **socket** : retrouver le nom d'hôte de la machine locale et des machines découvertes (résolution DNS inverse). Limite : beaucoup de machines d'un réseau local n'ont pas de nom résolvable.
-    * #14
-10. **concurrent.futures** : lancer les pings en parallèle pour que le scan d'un sous-réseau /24 prenne quelques secondes au lieu de plusieurs minutes. Limite : trop de requêtes simultanées peuvent saturer le réseau ou être bloquées.
-    * #14
-11. **tkinter** : créer l'interface graphique sans dépendance externe. Limites : apparence datée ; sur certaines distributions Linux, il faut installer le paquet système python3-tk.
-    * #15
-12. **unittest** : tester les fonctionnalités du programme. Intégré à Python, il reste adapté même s'il est moins concis que certains modules tiers comme pytest.
-    * tests de toutes les fonctionnalités
-
-
-
-### Modules Python dans les bibliothèques tierces
-1. **graphviz** : génère les schémas réseau et organise automatiquement les machines.
-    * **Service rendu** : description des nœuds et liaisons, styles, regroupements, infobulles en SVG, export en PNG, SVG et PDF.
-    * **Limites** : ne fait aucune analyse du réseau ; contrôle limité sur la position exacte des machines.
-    * **Installation** : pip install graphviz et installation du logiciel Graphviz sur le système.
-    * **Utilisation** : simple (créer un graphe, ajouter nœuds et arêtes, appeler render()).
-    * **Maintenance, communauté, documentation** : projet ancien et maintenu, largement utilisé, documentation claire avec exemples.
-    * #6, #7, #11, #12, #13
-2. **NetworkX** : modélise, analyse et manipule des structures en forme de graphe (nœuds et liens).
-    * **Service rendu** : représentation de la topologie, recherche de chemins, détection de cycles (boucles de routage) et de machines isolées.
-    * **Limites** : ne connaît pas les notions IP ; ne produit pas à lui seul des images aussi abouties qu'un moteur graphique dédié.
-    * **Installation** : pip install networkx, sans dépendance obligatoire.
-    * **Utilisation** : API simple, nombreux exemples.
-    * **Maintenance, communauté, documentation** : projet très actif, large communauté, documentation complète.
-    * #5, #6, #10
-3. **psutil** : récupérer les interfaces de la machine locale avec leurs adresses et masques.
-    * **Service rendu** : liste des interfaces, adresses IP, masques et état (active ou non), de la même façon sur Windows, Linux et macOS.
-    * **Limites** : ne donne ni la table de routage, ni la passerelle par défaut, ni la table ARP ; ces informations restent à obtenir avec les commandes système.
-    * **Installation** : pip install psutil, paquets précompilés pour les systèmes courants.
-    * **Utilisation** : simple (psutil.net_if_addrs()).
-    * **Maintenance, communauté, documentation** : projet ancien, très utilisé et activement maintenu, documentation complète.
-    * #14
-4. **Scapy** (alternative étudiée pour #14) : construire et envoyer des paquets, notamment un scan ARP plus fiable que le ping, car beaucoup de machines bloquent le ping mais répondent toujours à l'ARP.
-    * **Limites** : nécessite les droits administrateur ; installation plus lourde sous Windows (pilote Npcap).
-    * **Maintenance, communauté, documentation** : projet actif et reconnu dans le domaine de la sécurité réseau, documentation correcte.
-    * Non retenu pour l'instant à cause des droits administrateur ; pourra remplacer le ping si le temps le permet.
-5. **pytest** (alternative à unittest) : écriture de tests plus courte et rapports plus lisibles. Installation via pip install pytest, projet très utilisé et bien documenté. Non indispensable au fonctionnement du programme.
-
-**Choix retenus :** NetworkX pour l'analyse de la topologie et graphviz pour le rendu, ce qui sépare l'analyse du réseau de sa représentation graphique. Pour la découverte locale, psutil pour les interfaces et les commandes système pour les routes et la table ARP.
-
-
-### Outils indépendants qui seront appelés par le programme
-1. **Graphviz (logiciel système, commandes dot, neato, fdp)** : moteur appelé par le module Python graphviz pour calculer la disposition et produire les images. dot donne une disposition hiérarchique (routeurs en haut), neato et fdp une disposition libre. Installation obligatoire et séparée (apt install graphviz, installeur Windows, brew install graphviz).
-    * #6, #7, #12
-2. **iproute2 (ip addr, ip route, ip neigh)** : obtenir sous Linux la table de routage, la passerelle par défaut et la table ARP de la machine locale. Installé par défaut sur les distributions Linux. Sous Windows, les équivalents sont route print et arp -a, avec un format de sortie différent à analyser séparément.
-    * #14
-3. **ping** : tester si une adresse du sous-réseau répond. Présent sur tous les systèmes, mais les options diffèrent entre Linux (-c) et Windows (-n), et certaines machines (pare-feu Windows notamment) ne répondent pas au ping.
-    * #14
-4. **Git** : suivi des versions et travail en groupe. Outil de développement, non livré avec le programme.
-
-
-## Démarrage
-
-
-### Choix final de l’outil : netlab [documentation](https://netlab.tools/)
-
-Pour décrire le réseau, nous avons retenu netlab `(version 26.10)`, un outil Python open source qui utilise un format YAML reconnu pour décrire les machines, leurs interfaces, leurs adresses IP et leurs routes. Sa commande `netlab create` lit ce fichier, vérifie une partie de sa cohérence (adresses invalides, adresses de broadcast, IP en double sur un même lien, machines inconnues), puis produit une description complète de chaque équipement. Notre programme part de cette description pour extraire les données, faire les vérifications que netlab ne fait pas et générer le schéma. netlab installe 19 dépendances, mais il est activement maintenu et fonctionne sous Linux comme sous Windows ; nous figeons sa version dans requirements.txt pour éviter les mauvaises surprises.
-
-### Alternative étudiée : nwdiag [documentation](http://blockdiag.com/en/nwdiag/)
-
-Nous avons aussi étudié nwdiag, un outil qui génère directement un schéma réseau à partir d’une description texte des réseaux et des adresses IP. Il correspondait bien à notre besoin, mais il n’est plus maintenu : sa dernière version date de décembre 2021. Lors de nos tests avec Python 3.13, il a planté dès la génération de l’image, car il utilise des fonctions supprimées depuis dans ses dépendances (pkg_resources dans setuptools, getsize dans Pillow 10). Le faire fonctionner aurait demandé une ancienne version de Python et des versions figées de ses dépendances, trop contraignant à reproduire sur une autre machine. Nous l’avons donc écarté au profit de netlab.
-
-## Partie 1
+Installation des dépendances Python :
 
 ```bash
 python -m venv .venv
 .venv\Scripts\activate        # Linux : source .venv/bin/activate
 pip install -r requirements.txt
-mkdir build
 ```
 
-### Générer un schéma
+## Utilisation
 
-Le réseau à dessiner est décrit dans `network_config.yml`.
+Le réseau à dessiner est décrit dans `network_config.yml`. Pour générer le schéma :
 
 ```bash
-netlab create -o yaml:nodes=build/nodes.yml network_config.yml
-python extraire_donnees.py build/nodes.yml build/reseau.json "Mon réseau"
-python construire_topologie.py build/reseau.json build/topologie.json
-python generer_dot.py build/topologie.json build/schema.dot
-dot -Tpng build/schema.dot -o build/schema.png
+python generer_schema.py
 ```
 
-Le résultat se trouve dans `build/reseau.json`.
-Le schéma se trouve dans `build/schema.png`. Pour tester d'autres réseaux : il suffit de remplacer le contenu de `network_config.yml` tout en respectant les règles d'écriture suivantes:
+L'image est écrite dans `build/schema.png`. Options :
+
+```bash
+python generer_schema.py exemples/reseau_pme.yml -o build/pme.svg --nom "Réseau PME"
+python generer_schema.py --sans-verification
+```
+
+- `-o` : image à produire (`.png`, `.svg` ou `.pdf`) ;
+- `--nom` : titre du schéma ;
+- `--sans-verification` : ne pas lancer l'étape de vérification.
+
+Trois réseaux d'exemple sont fournis dans `exemples/` : `trois_machines.yml` (deux PC et un routeur), `reseau_multisite.yml` (trois routeurs, un switch, un réseau découpé en sous-réseaux) et `reseau_pme.yml` (deux switchs, deux serveurs, un accès Internet).
+
+Sous Windows, netlab affiche un avertissement `[WARNING] stats` sans conséquence sur le résultat.
 
 ### Règles d'écriture du fichier YAML
 
-- donner un nom à chaque interface avec `ifname` ;
+- nommer chaque interface avec `ifname` ;
 - mettre `loopback: False` sur chaque routeur ;
 - déclarer une route par défaut sur chaque PC et chaque serveur ;
 - marquer les serveurs avec `equipement: serveur` (voir `exemples/reseau_pme.yml`).
 
+---
+
+## Bibliothèques et outils utilisés
+
+### Modules de la bibliothèque standard
+
+| Module | Utilisation | Documentation |
+|---|---|---|
+| `ipaddress` | calcul des sous-réseaux, contrôle des adresses, des masques et des passerelles | [documentation](https://docs.python.org/3/library/ipaddress.html) |
+| `json` | lecture et écriture des fichiers intermédiaires `reseau.json` et `topologie.json` | [documentation](https://docs.python.org/3/library/json.html) |
+| `sys` | arguments de la ligne de commande et codes de sortie | [documentation](https://docs.python.org/3/library/sys.html) |
+| `html` | échappement des textes placés dans les étiquettes Graphviz | [documentation](https://docs.python.org/3/library/html.html) |
+| `pathlib` | chemins des fichiers et des icônes, compatibles Windows et Linux | [documentation](https://docs.python.org/3/library/pathlib.html) |
+| `argparse` | options de `generer_schema.py` | [documentation](https://docs.python.org/3/library/argparse.html) |
+| `subprocess`, `shutil` | lancement des étapes de la chaîne et recherche des commandes `netlab` et `dot` | [subprocess](https://docs.python.org/3/library/subprocess.html), [shutil](https://docs.python.org/3/library/shutil.html) |
+
+### Bibliothèques tierces (`requirements.txt`)
+
+| Bibliothèque | Utilisation | Dépendances embarquées | Documentation |
+|---|---|---|---|
+| `networklab` 26.10 (netlab) | lecture et première validation du fichier de topologie | 19 paquets (dont Jinja2, netaddr, requests, rich). Version figée, car le format de sa sortie peut changer d'une version à l'autre | [documentation](https://netlab.tools/) |
+| `PyYAML` | lecture de la sortie de netlab | aucune ; déjà installé par netlab, mais déclaré car nos scripts l'importent directement | [documentation](https://pyyaml.org/wiki/PyYAMLDocumentation) |
+
+### Outils externes
+
+| Outil | Utilisation | Documentation |
+|---|---|---|
+| `netlab create` | transforme la topologie YAML en une description complète de chaque machine | [documentation](https://netlab.tools/netlab/create) |
+| `dot` (Graphviz) | transforme le fichier DOT en image ; testé avec la version 16.1.1 | [documentation](https://graphviz.org/documentation/) |
+
+### Briques envisagées au rendu 1 et abandonnées
+
+| Brique | Raison |
+|---|---|
+| `dataclasses` | les données circulent sous forme de fichiers JSON et de dictionnaires, sans programmation objet |
+| NetworkX | l'analyse nécessaire (sous-réseaux, liens) se fait avec `ipaddress` ; une dépendance de moins |
+| module Python `graphviz` | le fichier DOT est écrit directement en texte ; seule la commande `dot` est nécessaire |
+| `tkinter` | pas d'interface graphique réalisée |
+| `subprocess` + `concurrent.futures` pour le ping, `psutil` | la découverte du réseau local n'a pas été réalisée |
+
+Nous avons aussi étudié deux alternatives à netlab : **NetJSON** ([documentation](https://netjson.org/)) (sa bibliothèque Python ne vérifie que la forme des données : une adresse de broadcast ou une IP en double sont acceptées) et **nwdiag** ([documentation](http://blockdiag.com/en/nwdiag/)) (plus maintenu depuis 2021, il plante avec les versions actuelles de Python, setuptools et Pillow).
+
+---
+
+## Fonctionnalités
+
+### Annoncées au rendu 1 et réalisées
+
+| # | Fonctionnalité | Réalisation |
+|---|---|---|
+| 2 | Format du fichier de configuration | format netlab (YAML) au lieu de notre propre format JSON, suite au retour sur le rendu 1 ; les adresses s'écrivent en notation CIDR (`/24`) |
+| 3 | Chargement du fichier | `netlab create` puis `extraire_donnees.py` |
+| 4 | Validation des données | netlab (adresses invalides, broadcast, IP en double sur un lien, machine inconnue) puis `verifier_donnees.py` (IP en double sur deux liens, extrémités d'un lien dans deux sous-réseaux, passerelle injoignable, interface de sortie inexistante, réseau sans route) |
+| 5 | Analyse de topologie | `construire_topologie.py` : sous-réseaux, liens logiques et liens physiques |
+| 6 | Génération du schéma | `generer_dot.py` |
+| 7 | Export de l'image | PNG, SVG et PDF |
+| 8 | Interface en ligne de commande | `generer_schema.py` (au lieu de `main.py` annoncé au rendu 1) |
+
+### Annoncées au rendu 1 et réalisées autrement ou en partie
+
+| # | Fonctionnalité | Ce qui a été fait |
+|---|---|---|
+| 1 | Modèle de données (classes) | remplacé par des fichiers JSON au format fixé entre les étapes, et les machines sont déclarées dans le fichier de topologie (`network_config.yml`) ; pas de classes, suite au conseil de privilégier le scripting à la programmation objet |
+| 9 | Détection des conflits d'adresses IP | la détection est faite dans `verifier_donnees.py` ; la coloration en rouge des interfaces en conflit n'a pas été réalisée, car le programme s'arrête avant de dessiner une configuration invalide |
+| 10 | Détection des erreurs de routage | passerelle injoignable, interface de sortie inexistante et réseau sans route sont détectés ; la détection des boucles de routage n'a pas été réalisée, faute de temps |
+| 11 | Icônes et couleurs selon le type de machine | icônes PC, serveur, routeur et switch dessinées par nous ; la légende n'a pas été réalisée, faute de temps, les icônes étant explicites |
+| 12 | Organisation du schéma | les machines sont regroupées autour de leur sous-réseau et le schéma suit le chemin réseau de gauche à droite (parcours en largeur) ; le choix du type de disposition en option n'a pas été réalisé, la disposition actuelle convenant à tous nos exemples |
+
+### Annoncées au rendu 1 et non réalisées
+
+| # | Fonctionnalité | Justification |
+|---|---|---|
+| 13 | Détails d'une machine au survol (SVG) | manque de temps ; les informations principales (interfaces, IP, tables de routage) sont déjà affichées directement sur le schéma |
+| 14 | Schéma du réseau local de la machine | trop ambitieux pour le temps disponible : découverte des machines par ping ou ARP, commandes différentes entre Linux et Windows, droits administrateur pour un scan ARP ; nous avons préféré consolider la chaîne principale |
+| 15 | Interface graphique | abandonnée : le programme est pensé comme une chaîne de scripts, et `tkinter`, envisagé au départ, a été déconseillé |
+
+### Nouvelles fonctionnalités, non prévues au rendu 1
+
+- **Format netlab** : utilisation d'un format de description de réseau existant, et de netlab pour le lire et en faire une première validation.
+- **Tables de routage sur le schéma** : chaque routeur affiche ses routes (destination, passerelle, interface de sortie).
+- **Distinction PC / serveur** : netlab ne différencie pas les deux ; un attribut `equipement: serveur` déclaré dans la topologie permet d'afficher l'icône serveur.
+- **Gestion des switchs** : netlab ajoute une interface virtuelle `vlan1` aux switchs et liste comme voisins d'un PC tous les membres de son réseau ; ces informations sont filtrées pour ne pas dessiner de câbles qui n'existent pas.
+- **Liens physiques et liens logiques** : la topologie distingue les câbles déclarés des relations déduites des sous-réseaux.
+- **Choix du format d'image** : PNG, SVG ou PDF selon l'extension demandée.
+- **Tests sur les topologies officielles de netlab** ([ipspace/netlab-examples](https://github.com/ipspace/netlab-examples)) : sur les 83 topologies acceptées par netlab 26.10, 79 produisent un schéma.
+
+---
+
+## Structure du code
+
+```
+Schema-de-configuration-reseau/
+├── generer_schema.py         point d'entrée : enchaîne toutes les étapes
+├── extraire_donnees.py       étape 1 : sortie de netlab -> reseau.json
+├── verifier_donnees.py       étape 2 : contrôle de reseau.json
+├── construire_topologie.py   étape 3 : reseau.json -> topologie.json
+├── generer_dot.py            étape 4 : topologie.json -> fichier DOT
+├── network_config.yml        réseau à dessiner (format netlab)
+├── exemples/                 réseaux de test
+├── icones/                   icônes PNG et leurs sources SVG
+├── docs/                     documents du projet
+├── build/                    fichiers générés (non versionné)
+├── requirements.txt
+└── membres.csv
+```
+
+Le programme est une chaîne de scripts indépendants qui communiquent par fichiers :
+
+```
+network_config.yml ─► netlab create ─► build/nodes.yml
+   ─► extraire_donnees.py     ─► build/reseau.json
+   ─► verifier_donnees.py        (arrêt si erreur)
+   ─► construire_topologie.py ─► build/topologie.json
+   ─► generer_dot.py          ─► build/schema.dot
+   ─► dot                     ─► build/schema.png
+```
+
+Chaque script peut être lancé seul, ce qui permet de tester une étape ou d'ouvrir un fichier intermédiaire pour comprendre un problème. `generer_schema.py` lance les étapes dans l'ordre et s'arrête à la première qui échoue.
+
+| Fichier | Rôle |
+|---|---|
+| `extraire_donnees.py` | ne garde de la sortie de netlab que le type de chaque machine, ses interfaces (nom, IP, voisins) et ses routes statiques ; ignore l'interface d'administration ajoutée par netlab |
+| `verifier_donnees.py` | contrôle les adresses, les liens et les routes ; affiche les erreurs avec la machine et l'interface concernées et renvoie le code 1 s'il en trouve |
+| `construire_topologie.py` | calcule le sous-réseau de chaque interface, crée un nœud par machine et par sous-réseau, et les connexions logiques et physiques |
+| `generer_dot.py` | écrit le texte DOT : icônes, sous-réseaux, étiquettes interface et IP, tables de routage, disposition de gauche à droite |
+| `generer_schema.py` | vérifie que `netlab` et `dot` sont disponibles, lance les étapes et s'arrête à la première erreur |
 
 
+---
 
+## Répartition du travail
 
+| Membre | Rôle | Réalisations |
+|---|---|---|
+| Fréjus, Amsétou | Description du réseau et extraction des données | topologie netlab d'exemple, `extraire_donnees.py` |
+| Rayan | Vérification des données | `verifier_donnees.py` |
+| Ludolphe | Analyse de topologie | `construire_topologie.py` |
+| Fréjus, Amsétou | Génération graphique et intégration | Fréjus : `generer_dot.py`, icônes, réseaux d'exemple, intégration et corrections des scripts (gestion des switchs dans `construire_topologie.py`), tests, README ; Amsétou : `generer_schema.py` |
 
+Organisation : une branche par membre, des pull requests vers `develop` pour tester l'ensemble, puis fusion dans `main` pour le rendu.
 
+---
 
+## Limites connues
 
+- Un lien sans adresse IP (lien « unnumbered ») n'est pas dessiné, car le schéma passe par les sous-réseaux : le réseau peut alors apparaître en plusieurs morceaux.
+- Les routeurs Juniper ne sont pas pris en charge : netlab nomme leurs interfaces différemment selon qu'il les décrit elles-mêmes (`ge-0/0/0.0`) ou comme voisines (`ge-0/0/0`).
+- Un switch est représenté comme un membre de son sous-réseau, et non au centre de ses machines comme dans le câblage réel.
+- Seules les routes statiques sont affichées ; les routes apprises par OSPF ou BGP ne le sont pas.
+- `verifier_donnees.py` signale à tort les ports de switch, qui n'ont pas d'adresse IP, et considère comme une erreur l'absence de route vers un lien entre deux autres routeurs : pour les réseaux qui contiennent un switch, utiliser `--sans-verification`.
